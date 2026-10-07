@@ -1,20 +1,22 @@
 `timescale 1ns/1ps
 
-`include "Full_Adder_8bits.v"
+`include "Full_Adder_Nbit.v"
 
-module Full_Adder_8bits_tb_sv; 
-    logic [7:0] a;
-    logic [7:0] b;
+module Full_Adder_Nbit_tb_sv;
+    localparam WIDTH = 32;
+
+    logic [WIDTH-1:0] a;
+    logic [WIDTH-1:0] b;
     logic sub;
-    logic [7:0] sum;
-    logic cout;      
+    logic [WIDTH-1:0] sum;
+    logic cout;
 
     //We will add another variable for software calculation of a+b, We will use it to compare with the Hardware calculation
-    logic [8:0] expected_result;
+    logic [WIDTH:0] expected_result;
 
 
     //DUT:
-    Full_Adder_8bits dut(
+    Full_Adder_Nbit dut(
         .a (a),
         .b (b),
         .sub (sub),
@@ -26,11 +28,11 @@ module Full_Adder_8bits_tb_sv;
     initial begin
 
         $dumpfile("full_adder_waves.vcd");
-        $dumpvars(0, Full_Adder_8bits_tb_sv);
+        $dumpvars(0, Full_Adder_Nbit_tb_sv);
 
         // system reset:
-        a = 8'b0;
-        b = 8'b0;
+        a = 32'b0;
+        b = 32'b0;
         sub = 1'b0;
         
 
@@ -38,36 +40,36 @@ module Full_Adder_8bits_tb_sv;
 
         $display("=== Starting Tests For Full Adder ===");
 
-        //Test Edge Cases 1 : Ripple Carry Propagation (255+1)
+        //Test Edge Cases 1 : Ripple Carry Propagation (0xFFFFFFFF + 1)
         $display("Testing Edge case : Ripple Carry Propagation");
-    
-        #10;
-        a = 8'b1111_1111; //a = 255
-        b = 8'b0000_0001; //b = 1
-        sub = 1'b0;
-        //Expected Result: sum = 0000_0000 , cout = 1
 
-        //Case 2: Unsigned Max Overflow (255+255)
+        #10;
+        a = 32'hFFFF_FFFF; //a = max unsigned 32-bit value
+        b = 32'h0000_0001; //b = 1
+        sub = 1'b0;
+        //Expected Result: sum = 0000_0000_..._0000 , cout = 1
+
+        //Case 2: Unsigned Max Overflow (0xFFFFFFFF + 0xFFFFFFFF)
         #10;
         $display ("Tesing Edge Case : Unsigned Max Overflow");
-        a = 8'b1111_1111;
-        b = 8'b1111_1111;
+        a = 32'hFFFF_FFFF;
+        b = 32'hFFFF_FFFF;
         sub = 1'b0;
-        //Expected Result: sum = 1111_1110 , cout = 1
+        //Expected Result: sum = FFFF_FFFE , cout = 1
 
-        //Case 3: Zero Subtraction (255-255)
+        //Case 3: Zero Subtraction (0xFFFFFFFF - 0xFFFFFFFF)
         #10;
         $display("Tesing Edge Case : Zero Substraction");
-        a = 8'b1111_1111;
-        b = 8'b1111_1111;
+        a = 32'hFFFF_FFFF;
+        b = 32'hFFFF_FFFF;
         sub = 1'b1;
         //Expected Result: sum = 0000_0000 , cout = 1
 
         //Case 4: Negative Result (0-1-> Result in Two's complement)
         #10;
         $display("Tesing Edge Case : Negative Result");
-        a = 8'b0000_0000; // a=0
-        b = 8'b0000_0001; // b=1
+        a = 32'b0; // a=0
+        b = 32'b1; // b=1
         sub = 1'b1; //sub =1
         // Expected Result: sum = 1111_1111, cout = 0 (No carry = Borrow)
         
@@ -82,9 +84,9 @@ module Full_Adder_8bits_tb_sv;
             #10;
             // Calculate expected 9-bit result using exact 2's complement hardware logic
             expected_result = a + b;
-            if (sum !== expected_result[7:0] || cout !== expected_result[8] ) begin
+            if (sum !== expected_result[WIDTH-1:0] || cout !== expected_result[WIDTH] ) begin
                 $display("ERROR at ADD: a = %b , b = %b | Expected Sum = %b, Expected Cout = %b | Got: Sum = %b , Cout = %b ",
-                a , b , expected_result[7:0], expected_result[8], sum , cout);
+                a , b , expected_result[WIDTH-1:0], expected_result[WIDTH], sum , cout);
                 
             end
         end
@@ -100,14 +102,14 @@ module Full_Adder_8bits_tb_sv;
             // Calculate expected 9-bit result using exact 2's complement hardware logic
             expected_result = (a-b);
             
-            if ((sum !== expected_result[7:0]) || (cout !== ~(expected_result[8]))) begin
-                $display("ERROR at SUB: a = %b, b = %b | Expected sum = %b, cout = %b | Got sum = %b, cout = %b", 
-                         a, b, expected_result[7:0], ~(expected_result[8]), sum, cout);
+            if ((sum !== expected_result[WIDTH-1:0]) || (cout !== ~(expected_result[WIDTH]))) begin
+                $display("ERROR at SUB: a = %b, b = %b | Expected sum = %b, cout = %b | Got sum = %b, cout = %b",
+                         a, b, expected_result[WIDTH-1:0], ~(expected_result[WIDTH]), sum, cout);
             end
         end
         //End Of Simulation
         #10;
-        $display("=== Full_Adder_8bits Automated Tests Completed ===");
+        $display("=== Full_Adder_Nbit Automated Tests Completed ===");
         $finish;
         
     end

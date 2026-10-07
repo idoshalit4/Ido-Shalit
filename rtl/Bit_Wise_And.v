@@ -1,7 +1,9 @@
-module Bit_Wise_And (
-    input [7:0] a,
-    input [7:0] b,
-    output  [7:0] result
+module Bit_Wise_And #(
+    parameter WIDTH = 32
+)(
+    input [WIDTH-1:0] a,
+    input [WIDTH-1:0] b,
+    output  [WIDTH-1:0] result
 
 );
 

@@ -3,10 +3,12 @@
 `include "Logic_Unit.v"
 
 module Logic_Unit_tb_sv ;
-    logic [7:0] a;
-    logic [7:0] b;
+    localparam WIDTH = 32;
+
+    logic [WIDTH-1:0] a;
+    logic [WIDTH-1:0] b;
     logic [1:0] opcode;
-    logic [7:0] result;
+    logic [WIDTH-1:0] result;
 
     //DUT:
     Logic_Unit dut (
@@ -22,8 +24,8 @@ module Logic_Unit_tb_sv ;
         $dumpfile("logic_unit_waves.vcd");
         $dumpvars(0, Logic_Unit_tb_sv);
         //system reset:
-        a = 8'b0;
-        b = 8'b0;
+        a = 32'b0;
+        b = 32'b0;
         opcode = 2'b0;
 
         $monitor ("Time = %0t | opcode = %b | a = %b | b = %b | result = %b", $time, opcode, a, b, result);
@@ -34,16 +36,16 @@ module Logic_Unit_tb_sv ;
           //All Zero:
         #10;
         opcode = 2'b00;
-        a= 8'b0000_0000;
-        b= 8'b0000_0000;
+        a= 32'b0;
+        b= 32'b0;
         //Expected Result: 0000_0000
 
 
           //All One:
         #10;
         opcode = 2'b00;
-        a = 8'b1111_1111;
-        b = 8'b1111_1111;
+        a = 32'hFFFF_FFFF;
+        b = 32'hFFFF_FFFF;
         //Expected Result: 1111_1111
 
 
@@ -52,15 +54,15 @@ module Logic_Unit_tb_sv ;
         $display("Testing Edge cases for AND (01)");
          //All Zero:
         opcode = 2'b01;
-        a= 8'b0000_0000;
-        b= 8'b0000_0000;
+        a= 32'b0;
+        b= 32'b0;
         //Expected Result: 0000_0000
 
           //All One:
         #10;
         opcode = 2'b01;
-        a = 8'b1111_1111;
-        b = 8'b1111_1111;
+        a = 32'hFFFF_FFFF;
+        b = 32'hFFFF_FFFF;
         //Expected Result: 1111_1111
 
         
@@ -69,15 +71,15 @@ module Logic_Unit_tb_sv ;
         $display("Testing Edge cases for XOR (10)");
           //All Zero:
         opcode = 2'b10;
-        a= 8'b0000_0000;
-        b= 8'b0000_0000;
+        a= 32'b0;
+        b= 32'b0;
         //Expected Result: 0000_0000
 
           //All One:
         #10;
         opcode = 2'b10;
-        a = 8'b1111_1111;
-        b = 8'b1111_1111;
+        a = 32'hFFFF_FFFF;
+        b = 32'hFFFF_FFFF;
         //Expected Result: 0000_0000
 
 

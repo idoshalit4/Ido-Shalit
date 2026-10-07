@@ -3,9 +3,11 @@
 `include "Shifter_Unit.v"
 
 module Shifter_Unit_tb_sv;
-    logic [7:0] a;
+    localparam WIDTH = 32;
+
+    logic [WIDTH-1:0] a;
     logic direction;
-    logic [7:0] result;
+    logic [WIDTH-1:0] result;
     logic cout;
 
     //DUT:
@@ -23,7 +25,7 @@ module Shifter_Unit_tb_sv;
         $dumpvars(0, Shifter_Unit_tb_sv);
         
         //system reset:
-        a = 8'b0;
+        a = 32'b0;
         direction = 1'b0;
 
         $monitor ("Time = %0t | a = %b | direction = %b | result = %b | cout = %b", $time, a, direction, result, cout);
@@ -33,20 +35,20 @@ module Shifter_Unit_tb_sv;
         //Case 1: We will try to push the MSB to cout
         $display("== Starting Edge Case 1: Pushing MSB To Cout ==");
         #10;
-        a = 8'b1000_0000;
+        a = 32'h8000_0000;
         direction = 1'b1;
         //Expected Result: result = 0000_0000, cout = 1
 
         $display("== Starting Edge Case 2: Pushing LSB to Cout ==");
         #10;
-        a = 8'b0000_0001;
+        a = 32'h0000_0001;
         direction = 1'b0;
         //Expected Result: result = 0000_0000, cout = 1
 
         $display("== Starting Edge Case 3: Pusing 0 to Result");
         #10;
-        a = 8'b1111_1111;
-        direction = 1;
+        a = 32'hFFFF_FFFF;
+        direction = 1'b1;
         //Expected Result: result = 1111_1110, cout = 1
 
         $display("== Starting Automated Verification for Shifter Unit ==");
@@ -66,9 +68,9 @@ module Shifter_Unit_tb_sv;
          for (int i = 0 ;i<100 ;i++) begin
             a = $urandom();
             #10;
-            if (result !== (a << 1) || cout !== a[7]  ) begin
+            if (result !== (a << 1) || cout !== a[WIDTH-1]  ) begin
                 $display("ERROR at Left Shift: a = %b | Expected Result = %b , Expected Cout = %b | Got: result = %b , cout = %b",
-                a, a << 1, a[7], result , cout);
+                a, a << 1, a[WIDTH-1], result , cout);
             end
         end
     

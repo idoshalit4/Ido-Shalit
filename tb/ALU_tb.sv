@@ -2,20 +2,22 @@
 
 `include "ALU.v"
 
-module ALU_tb_sv; 
+module ALU_tb_sv;
+    localparam WIDTH = 32;
+
     //inputs:
-    logic [7:0] a;
-    logic [7:0] b;
+    logic [WIDTH-1:0] a;
+    logic [WIDTH-1:0] b;
     logic [2:0] OpCode;
 
     //outputs:
-    logic [7:0] result;
+    logic [WIDTH-1:0] result;
     logic Carry_Flag;
     logic Zero_Flag;
 
     ///
-    logic [8:0] calc_temp;
-    logic [7:0] exp_result;
+    logic [WIDTH:0] calc_temp;
+    logic [WIDTH-1:0] exp_result;
     logic exp_carry;
     logic exp_zero;
 
@@ -36,8 +38,8 @@ module ALU_tb_sv;
         $dumpvars(0, ALU_tb_sv);
 
         // system reset:
-        a = 8'b0;
-        b = 8'b0;
+        a = 32'b0;
+        b = 32'b0;
         OpCode = 3'b000;
 
         $monitor ("Time = %0t | OpCode = %b | a = %b | b = %b | result = %b | Carry_Flag = %b | Zero_Flag = %b ",
@@ -48,8 +50,8 @@ module ALU_tb_sv;
         
         //Manual check 1: ADD (Checking Zero Flag)
         #10;
-        a = 8'b0000_0000;
-        b = 8'b0000_0000;
+        a = 32'b0000_0000;
+        b = 32'b0000_0000;
         OpCode = 3'b000;
         #1;
         //Expected Result: sum = 0000_0000, Carry_Flag = 0, Zero_Flag = 1
@@ -60,8 +62,8 @@ module ALU_tb_sv;
         
         //Manual Check 2: SUB (Negative Result)
         #10;
-        a = 8'b0000_0000;
-        b = 8'b0000_0001;
+        a = 32'b0000_0000;
+        b = 32'b0000_0001;
         OpCode = 3'b001;
         #1;
         if (result !== (a-b) || Zero_Flag !== 1'b0 || Carry_Flag !== 1'b1) begin
@@ -71,8 +73,8 @@ module ALU_tb_sv;
         
         //Manual Check 3: Right Shift
         #10;
-        a = 8'b0000_0001;
-        b = 8'b0000_0000; // b doesn't matter for shifter in this architecture
+        a = 32'b0000_0001;
+        b = 32'b0000_0000; // b doesn't matter for shifter in this architecture
         OpCode = 3'b010;
         #1;
         if (result !== (a>>1) || Carry_Flag !== a[0] || Zero_Flag !== 1'b1) begin
@@ -82,8 +84,8 @@ module ALU_tb_sv;
 
         //Manual Check 4: XOR
         #10;
-        a = 8'b1010_1010;
-        b = 8'b1010_1010;
+        a = 32'hAAAA_AAAA;
+        b = 32'hAAAA_AAAA;
         OpCode = 3'b110;
         #1;
         if (result !== (a^b) || Zero_Flag !== 1'b1) begin
@@ -103,14 +105,14 @@ module ALU_tb_sv;
             case (OpCode)
                 3'b000: begin
                     calc_temp = a+b;
-                    exp_result = calc_temp[7:0];
-                    exp_carry = calc_temp[8];
+                    exp_result = calc_temp[WIDTH-1:0];
+                    exp_carry = calc_temp[WIDTH];
                 end
 
                 3'b001: begin // Subtraction
                     calc_temp = (a - b);
-                    exp_result = calc_temp[7:0];
-                    exp_carry = calc_temp[8];
+                    exp_result = calc_temp[WIDTH-1:0];
+                    exp_carry = calc_temp[WIDTH];
                 end
                 
                 3'b010: begin //Right Shift
@@ -120,7 +122,7 @@ module ALU_tb_sv;
                 
                 3'b011: begin //Left Shift
                     exp_result = a<<1;
-                    exp_carry = a[7];
+                    exp_carry = a[WIDTH-1];
                 end
 
                 3'b100: begin //OR
@@ -139,13 +141,13 @@ module ALU_tb_sv;
                 end
 
                 3'b111: begin //Default
-                    exp_result = 8'b0;
+                    exp_result = 32'b0;
                     exp_carry = 1'b0;
                 end
             endcase
 
             // Software calculation for Zero Flag (universally true for all opcodes)
-            exp_zero = (exp_result == 8'b0) ? 1'b1 : 1'b0;
+            exp_zero = (exp_result == 32'h0) ? 1'b1 : 1'b0;
 
             // --- Hardware vs Software Comparison ---
             if (result !== exp_result || Carry_Flag !== exp_carry || Zero_Flag !== exp_zero) begin
