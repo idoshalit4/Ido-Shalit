@@ -1,0 +1,399 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1450" width="1800" height="1450" font-family="Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#343a40"/></marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1c7ed6"/></marker>
+    <marker id="af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e8590c"/></marker>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c2255c"/></marker>
+    <style>
+      .w  { stroke:#343a40; stroke-width:2;   fill:none; marker-end:url(#ad); }
+      .c  { stroke:#1c7ed6; stroke-width:1.6; fill:none; stroke-dasharray:6 3; marker-end:url(#ac); }
+      .f  { stroke:#e8590c; stroke-width:2.2; fill:none; marker-end:url(#af); }
+      .hd { stroke:#c2255c; stroke-width:2;   fill:none; marker-end:url(#ah); }
+      .hc { stroke:#c2255c; stroke-width:1.6; fill:none; stroke-dasharray:5 3; marker-end:url(#ah); }
+      .n  { marker-end:none; }
+      .done { fill:#d3f9d8; stroke:#2b8a3e; stroke-width:2; }
+      .hz   { fill:#fff0f6; stroke:#c2255c; stroke-width:2.2; }
+      .preg { fill:#dee2e6; stroke:#212529; stroke-width:2; }
+      .seg  { fill:#a5d8ff; stroke:#1c7ed6; stroke-width:1.5; }
+      .t   { font-size:13px; fill:#212529; text-anchor:middle; }
+      .tb  { font-size:15px; font-weight:bold; fill:#212529; text-anchor:middle; }
+      .fn  { font-size:10.5px; fill:#495057; text-anchor:middle; font-family:Consolas, monospace; }
+      .p   { font-size:11px; fill:#343a40; }
+      .lc  { font-size:11px; fill:#1c7ed6; font-weight:bold; }
+      .lf  { font-size:11.5px; fill:#e8590c; font-weight:bold; }
+      .lh  { font-size:11px; fill:#c2255c; font-weight:bold; }
+      .eq  { font-size:11px; fill:#343a40; font-family:Consolas, monospace; white-space:pre; }
+      .bits{ font-size:10.5px; fill:#5f3dc4; font-family:Consolas, monospace; }
+      .dot { fill:#343a40; }
+      .dotf{ fill:#e8590c; }
+      .doth{ fill:#c2255c; }
+    </style>
+  </defs>
+
+  <!-- Title -->
+  <text x="900" y="28" text-anchor="middle" font-size="22" font-weight="bold" fill="#212529">Mini Pipelined MIPS-Style CPU — 5-Stage Datapath + Hazard Handling</text>
+  <text x="900" y="50" text-anchor="middle" font-size="13" fill="#495057">32-bit data · 8 registers (R0–R7) · R-type / lw / sw / beq · <tspan fill="#c2255c" font-weight="bold">magenta = phase 2 (built &amp; tested): forwarding unit · load-use stall · flush on taken branch</tspan></text>
+
+  <g transform="translate(0,70)">
+
+    <!-- ================= Stage headers ================= -->
+    <rect x="15"   y="0" width="320" height="24" rx="4" fill="#e7f5ff"/><text x="175"  y="17" class="tb">IF — Instruction Fetch</text>
+    <rect x="375"  y="0" width="390" height="24" rx="4" fill="#f3f0ff"/><text x="570"  y="17" class="tb">ID — Decode / Register Read</text>
+    <rect x="805"  y="0" width="490" height="24" rx="4" fill="#fff4e6"/><text x="1050" y="17" class="tb">EX — Execute</text>
+    <rect x="1335" y="0" width="250" height="24" rx="4" fill="#ebfbee"/><text x="1460" y="17" class="tb">MEM — Memory</text>
+    <rect x="1625" y="0" width="160" height="24" rx="4" fill="#fff0f6"/><text x="1705" y="17" class="tb">WB — Write Back</text>
+
+    <!-- ================= Long feedback / control wires (drawn first, under boxes) ================= -->
+    <!-- PCSrc : AND gate -> PC mux select -->
+    <polyline class="c" points="1430,405 1445,405 1445,40 65,40 65,573"/>
+    <text x="760" y="35" class="lc">PCSrc = Branch AND Zero</text>
+    <!-- Branch target -> PC mux input 1 -->
+    <polyline class="f" points="1330,460 1345,460 1345,65 30,65 30,645 50,645"/>
+    <text x="760" y="60" class="lf">Branch target = PC+4 + (imm32 &lt;&lt; 2)</text>
+    <!-- RegWrite : MEM/WB -> Register File -->
+    <polyline class="c" points="1620,262 1640,262 1640,90 582,90 582,558"/>
+    <text x="1000" y="86" class="lc">RegWrite</text>
+    <!-- Write register : MEM/WB -> Register File -->
+    <polyline class="f" points="1620,977 1650,977 1650,1175 440,1175 440,695 470,695"/>
+    <text x="600" y="1169" class="lf">Write register (3 bit)</text>
+    <!-- Write data : WB mux -> Register File -->
+    <polyline class="f" points="1700,740 1740,740 1740,1200 420,1200 420,730 470,730"/>
+    <text x="600" y="1194" class="lf">Write data (32 bit)</text>
+
+    <!-- ================= HAZARD DETECTION UNIT (ID stage, planned) ================= -->
+    <rect class="hz" x="425" y="115" width="150" height="120" rx="6"/>
+    <text x="500" y="138" class="tb">Hazard</text>
+    <text x="500" y="154" class="tb">Detection Unit</text>
+    <text x="498" y="170" class="fn" font-size="9.5">Hazard_Detection_Unit.v</text>
+    <text x="430" y="204" class="p">IF/ID.Rs</text>
+    <text x="430" y="226" class="p">IF/ID.Rt</text>
+    <!-- PCSrc -> HDU (flush request) -->
+    <circle class="doth" cx="540" cy="40" r="3.5"/>
+    <polyline class="hc" points="540,40 540,113"/>
+    <text x="546" y="108" class="lh">PCSrc</text>
+    <!-- HDU outputs to the left -->
+    <polyline class="hc" points="425,125 130,125 130,578"/>
+    <text x="140" y="120" class="lh">PCWrite</text>
+    <polyline class="hc" points="425,150 345,150 345,408"/>
+    <text x="341" y="290" class="lh" text-anchor="middle" transform="rotate(-90 341 290)">IF/IDWrite</text>
+    <polyline class="hc" points="425,175 365,175 365,408"/>
+    <text x="380" y="290" class="lh" text-anchor="middle" transform="rotate(-90 380 290)">IF.Flush</text>
+    <!-- HDU inputs from the right -->
+    <circle class="doth" cx="838" cy="320" r="3.5"/>
+    <polyline class="hc" points="838,320 838,155 577,155"/>
+    <text x="600" y="151" class="lh">ID/EX.MemRead</text>
+    <circle class="doth" cx="822" cy="960" r="3.5"/>
+    <polyline class="hd" points="822,960 822,180 577,180"/>
+    <text x="600" y="176" class="lh">ID/EX.Rt</text>
+    <!-- raw MemRead of the instruction in ID (Control output, before the bubble mux) -->
+    <polyline class="hc" points="600,250 600,244 555,244 555,239"/>
+    <text x="550" y="256" class="lh" text-anchor="end">IF/ID.MemRead</text>
+    <!-- HDU outputs to the right -->
+    <polyline class="hc" points="575,220 732,220 732,248"/>
+    <text x="600" y="216" class="lh">Bubble = stall | flush</text>
+    <polyline class="hc" points="575,125 1262,125 1262,252"/>
+    <text x="1000" y="121" class="lh">EX.Flush = flush</text>
+
+    <!-- ================= IF stage ================= -->
+    <!-- PC mux -->
+    <polygon class="done" points="50,570 80,580 80,660 50,670"/>
+    <text x="57" y="599" class="p">0</text><text x="57" y="649" class="p">1</text>
+    <text x="65" y="690" class="fn">mux</text>
+    <!-- PC+4 feedback -->
+    <polyline class="f" points="280,440 280,385 40,385 40,595 50,595"/>
+    <circle class="dotf" cx="280" cy="440" r="3.5"/>
+    <text x="45" y="380" class="lf">PC+4</text>
+    <!-- PC -->
+    <rect class="done" x="100" y="580" width="60" height="80"/>
+    <text x="130" y="624" class="tb">PC</text>
+    <text x="130" y="678" class="fn">PC.v</text>
+    <polyline class="w" points="80,620 100,620"/>
+    <!-- PC -> IMEM and adder -->
+    <polyline class="w" points="160,620 190,620"/>
+    <polyline class="w" points="175,620 175,420 190,420"/>
+    <circle class="dot" cx="175" cy="620" r="3.5"/>
+    <!-- PC+4 adder -->
+    <polygon class="done" points="190,400 250,425 250,455 190,480 190,450 200,440 190,430"/>
+    <text x="226" y="445" class="t">Add</text>
+    <text x="220" y="502" class="fn">PC_Plus4_Adder</text>
+    <polyline class="w" points="160,460 190,460"/>
+    <text x="150" y="465" class="tb">4</text>
+    <polyline class="w" points="250,440 340,440"/>
+    <!-- Instruction memory -->
+    <rect class="done" x="190" y="560" width="120" height="170"/>
+    <text x="250" y="640" class="tb">Instruction</text>
+    <text x="250" y="658" class="tb">Memory</text>
+    <text x="196" y="624" class="p">Addr</text>
+    <text x="250" y="720" class="fn">Instruction_Memory.v</text>
+    <polyline class="w" points="310,660 340,660"/>
+
+    <!-- ================= IF/ID ================= -->
+    <rect class="preg" x="340" y="410" width="30" height="610"/>
+    <text x="355" y="1038" class="tb">IF/ID</text>
+
+    <!-- ================= ID stage ================= -->
+    <!-- PC+4 straight through -->
+    <polyline class="w" points="370,440 770,440"/>
+    <text x="700" y="435" class="p">PC+4</text>
+    <!-- Instruction bus -->
+    <polyline class="w n" points="370,660 400,660"/>
+    <polyline class="w n" points="400,200 400,990"/>
+    <circle class="dot" cx="400" cy="660" r="3.5"/>
+    <!-- bus taps -->
+    <polyline class="w" points="400,200 423,200"/>
+    <polyline class="w" points="400,222 423,222"/>
+    <polyline class="w" points="400,315 590,315"/><text x="410" y="310" class="bits">[31:30] Opcode</text>
+    <polyline class="w" points="400,355 590,355"/><text x="410" y="350" class="bits">[20:18] ALU funct</text>
+    <polyline class="w" points="400,590 470,590"/><text x="404" y="585" class="bits">[29:27]</text>
+    <polyline class="w" points="400,640 470,640"/><text x="404" y="635" class="bits">[26:24]</text>
+    <polyline class="w" points="400,860 500,860"/><text x="404" y="855" class="bits">[23:8]</text>
+    <polyline class="hd" points="400,930 770,930"/><text x="470" y="925" class="lh">[29:27] Rs addr (new)</text>
+    <polyline class="w" points="400,960 770,960"/><text x="470" y="955" class="bits">[26:24] Rt addr</text>
+    <polyline class="w" points="400,990 770,990"/><text x="470" y="985" class="bits">[23:21] Rd addr</text>
+    <circle class="dot" cx="400" cy="222" r="3"/><circle class="dot" cx="400" cy="315" r="3"/>
+    <circle class="dot" cx="400" cy="355" r="3"/><circle class="dot" cx="400" cy="590" r="3"/>
+    <circle class="dot" cx="400" cy="640" r="3"/><circle class="dot" cx="400" cy="860" r="3"/>
+    <circle class="dot" cx="400" cy="930" r="3"/><circle class="dot" cx="400" cy="960" r="3"/>
+
+    <!-- Control unit -->
+    <rect class="done" x="590" y="250" width="110" height="135" rx="20"/>
+    <text x="645" y="322" class="tb">Control</text>
+    <text x="645" y="340" class="fn">Control_Unit.v</text>
+    <polyline class="c" points="700,270 718,270"/>
+    <polyline class="c" points="700,320 718,320"/>
+    <polyline class="c" points="700,375 718,375"/>
+
+    <!-- Bubble mux (control or 0) -->
+    <polygon class="hz" points="720,245 745,256 745,399 720,410"/>
+    <polyline class="w" points="706,400 718,400"/>
+    <text x="698" y="404" class="p">0</text>
+    <polyline class="c" points="745,270 770,270"/>
+    <polyline class="c" points="745,320 770,320"/>
+    <polyline class="c" points="745,375 770,375"/>
+
+    <!-- Register file -->
+    <rect class="done" x="470" y="560" width="180" height="200"/>
+    <text x="560" y="665" class="tb">Registers</text>
+    <text x="560" y="682" class="fn">Register_File.v</text>
+    <text x="560" y="750" class="fn">write @ negedge clk</text>
+    <text x="476" y="594" class="p">Read reg 1</text>
+    <text x="476" y="644" class="p">Read reg 2</text>
+    <text x="476" y="699" class="p">Write reg</text>
+    <text x="476" y="734" class="p">Write data</text>
+    <text x="644" y="624" class="p" text-anchor="end">Read data 1</text>
+    <text x="644" y="719" class="p" text-anchor="end">Read data 2</text>
+    <text x="582" y="575" class="lc" text-anchor="middle">RegWrite</text>
+    <polyline class="w" points="650,620 770,620"/><text x="690" y="615" class="p">Rs data</text>
+    <polyline class="w" points="650,715 770,715"/><text x="690" y="710" class="p">Rt data</text>
+
+    <!-- Sign extend -->
+    <ellipse class="done" cx="550" cy="860" rx="50" ry="26"/>
+    <text x="550" y="857" class="t">Sign</text>
+    <text x="550" y="872" class="t">extend</text>
+    <text x="550" y="902" class="fn">Sign_Extend.v</text>
+    <polyline class="w" points="600,860 770,860"/><text x="690" y="855" class="p">SignExtImm</text>
+
+    <!-- ================= ID/EX ================= -->
+    <rect class="preg" x="770" y="240" width="30" height="780"/>
+    <rect class="seg" x="770" y="245" width="30" height="50"/><text x="785" y="274" class="t">WB</text>
+    <rect class="seg" x="770" y="295" width="30" height="50"/><text x="785" y="324" class="t">M</text>
+    <rect class="seg" x="770" y="345" width="30" height="60"/><text x="785" y="379" class="t">EX</text>
+    <text x="785" y="1038" class="tb">ID/EX</text>
+
+    <!-- ================= EX stage ================= -->
+    <!-- control pass-through, then the EX/MEM flush mux -->
+    <polyline class="c" points="800,270 1248,270"/><text x="1000" y="265" class="lc">WB: RegWrite, MemtoReg</text>
+    <polyline class="c" points="800,320 1248,320"/><text x="1000" y="315" class="lc">M: MemRead, MemWrite, Branch</text>
+    <polygon class="hz" points="1250,250 1275,260 1275,345 1250,355"/>
+    <polyline class="w" points="1236,342 1248,342"/>
+    <text x="1228" y="346" class="p">0</text>
+    <polyline class="c" points="1275,270 1300,270"/>
+    <polyline class="c" points="1275,320 1300,320"/>
+
+    <!-- EX controls -->
+    <polyline class="c" points="800,365 1272,365 1272,944"/>
+    <text x="1268" y="600" class="lc" text-anchor="middle" transform="rotate(-90 1268 600)">RegDst</text>
+    <polyline class="c" points="800,380 1045,380 1045,734"/>
+    <text x="1049" y="590" class="lc">ALUSrc</text>
+    <polyline class="c" points="800,395 1130,395 1130,614"/>
+    <text x="1134" y="585" class="lc">ALUOp</text>
+
+    <!-- PC+4 to branch adder -->
+    <polyline class="w" points="800,440 1195,440"/>
+    <!-- SignExtImm to shifter & ALUSrc mux -->
+    <polyline class="w" points="800,860 1020,860 1020,810 1030,810"/>
+    <polyline class="w" points="850,860 850,480 865,480"/>
+    <circle class="dot" cx="850" cy="860" r="3.5"/>
+
+    <!-- Shift left 2 -->
+    <ellipse class="done" cx="900" cy="480" rx="35" ry="22"/>
+    <text x="900" y="477" class="t">Shift</text>
+    <text x="900" y="491" class="t">left 2</text>
+    <text x="905" y="520" class="fn">Shift_Left_Unit.v</text>
+    <polyline class="w" points="935,480 1195,480"/>
+
+    <!-- Branch target adder -->
+    <polygon class="done" points="1195,410 1255,435 1255,485 1195,510 1195,475 1205,460 1195,445"/>
+    <text x="1231" y="465" class="t">Add</text>
+    <text x="1256" y="528" class="fn" text-anchor="end">Branch_Target_Adder</text>
+    <polyline class="w" points="1255,460 1300,460"/>
+
+    <!-- Forward A mux (before ALU input A) -->
+    <polygon class="hz" points="900,605 930,615 930,695 900,705"/>
+    <text x="903" y="624" class="p" font-size="9.5">00</text>
+    <text x="903" y="659" class="p" font-size="9.5">01</text>
+    <text x="903" y="694" class="p" font-size="9.5">10</text>
+    <polyline class="w" points="800,620 900,620"/>
+    <polyline class="w" points="930,655 1110,655"/>
+
+    <!-- Forward B mux (before ALUSrc mux) -->
+    <polygon class="hz" points="960,700 990,710 990,790 960,800"/>
+    <text x="963" y="719" class="p" font-size="9.5">00</text>
+    <text x="963" y="754" class="p" font-size="9.5">01</text>
+    <text x="963" y="789" class="p" font-size="9.5">10</text>
+    <polyline class="w" points="800,715 960,715"/>
+    <polyline class="w" points="990,750 1030,750"/>
+    <!-- store value now comes from Forward B (changed path) -->
+    <circle class="doth" cx="1004" cy="750" r="3.5"/>
+    <polyline class="hd" points="1004,750 1004,890 1300,890"/>
+    <text x="1080" y="885" class="lh">store value = forwarded Rt</text>
+
+    <!-- ALUSrc mux -->
+    <polygon class="done" points="1030,730 1060,740 1060,820 1030,830"/>
+    <text x="1036" y="754" class="p">0</text><text x="1036" y="814" class="p">1</text>
+    <polyline class="w" points="1060,780 1110,780"/>
+
+    <!-- ALU -->
+    <polygon class="done" points="1110,605 1200,655 1200,775 1110,825 1110,735 1130,715 1110,695"/>
+    <text x="1162" y="720" class="tb">ALU</text>
+    <text x="1162" y="737" class="fn">ALU.v</text>
+    <polyline class="w" points="1200,680 1300,680"/><text x="1204" y="674" class="p">Zero</text>
+    <polyline class="w" points="1200,760 1300,760"/><text x="1204" y="754" class="p">Result</text>
+
+    <!-- RegDst mux -->
+    <polyline class="w" points="800,960 1258,960"/>
+    <polyline class="w" points="800,990 1258,990"/>
+    <polygon class="done" points="1258,940 1285,950 1285,1005 1258,1015"/>
+    <text x="1263" y="964" class="p">0</text><text x="1263" y="994" class="p">1</text>
+    <polyline class="w" points="1285,977 1300,977"/>
+
+    <!-- Forwarding data paths: WB value and EX/MEM ALU result back to the muxes -->
+    <circle class="doth" cx="875" cy="1200" r="3.5"/>
+    <polyline class="hd" points="875,1200 875,655 900,655"/>
+    <circle class="doth" cx="875" cy="750" r="3"/>
+    <polyline class="hd" points="875,750 960,750"/>
+    <polyline class="hd" points="1365,870 1365,1150 888,1150 888,690 900,690"/>
+    <circle class="doth" cx="888" cy="785" r="3"/>
+    <polyline class="hd" points="888,785 960,785"/>
+
+    <!-- Forwarding unit -->
+    <rect class="hz" x="900" y="1060" width="230" height="70" rx="6"/>
+    <text x="1015" y="1090" class="tb">Forwarding Unit</text>
+    <text x="1015" y="1108" class="fn">Forwarding_Unit.v</text>
+    <text x="905" y="1084" class="p">Rs</text>
+    <text x="905" y="1114" class="p">Rt</text>
+    <!-- inputs: ID/EX.Rs, ID/EX.Rt -->
+    <polyline class="hd" points="800,930 860,930 860,1080 898,1080"/>
+    <polyline class="hd" points="822,960 822,1110 898,1110"/>
+    <!-- inputs: EX/MEM.Rd, MEM/WB.Rd (+ their RegWrite bits) -->
+    <circle class="doth" cx="1352" cy="977" r="3.5"/>
+    <polyline class="hd" points="1352,977 1352,1095 1132,1095"/>
+    <text x="1140" y="1091" class="lh">EX/MEM.Rd + RegWrite</text>
+    <circle class="doth" cx="1100" cy="1175" r="3.5"/>
+    <polyline class="hd" points="1100,1175 1100,1132"/>
+    <text x="1106" y="1166" class="lh">MEM/WB.Rd + RegWrite</text>
+    <!-- outputs: mux selects -->
+    <polyline class="hc" points="915,1060 915,702"/>
+    <polyline class="hc" points="975,1060 975,797"/>
+    <text x="919" y="1053" class="lh">ForwardA</text>
+    <text x="979" y="1053" class="lh">ForwardB</text>
+
+    <!-- ================= EX/MEM ================= -->
+    <rect class="preg" x="1300" y="240" width="30" height="780"/>
+    <rect class="seg" x="1300" y="245" width="30" height="50"/><text x="1315" y="274" class="t">WB</text>
+    <rect class="seg" x="1300" y="295" width="30" height="50"/><text x="1315" y="324" class="t">M</text>
+    <text x="1315" y="1038" class="tb">EX/MEM</text>
+
+    <!-- ================= MEM stage ================= -->
+    <polyline class="c" points="1330,270 1590,270"/>
+    <!-- Branch & Zero -> AND -->
+    <polyline class="c" points="1330,305 1370,305 1370,395 1380,395"/>
+    <polyline class="w" points="1330,680 1358,680 1358,415 1380,415"/>
+    <text x="1374" y="374" class="lc">Branch</text>
+    <text x="1362" y="560" class="p">Zero</text>
+    <path class="done" d="M1380,380 L1405,380 A25,25 0 0 1 1405,430 L1380,430 Z"/>
+    <text x="1400" y="409" class="t" font-size="11">AND</text>
+    <!-- MemRead / MemWrite -->
+    <polyline class="c" points="1330,322 1510,322 1510,688"/>
+    <polyline class="c" points="1330,338 1470,338 1470,688"/>
+    <text x="1506" y="520" class="lc" text-anchor="middle" transform="rotate(-90 1506 520)">MemRead</text>
+    <text x="1466" y="520" class="lc" text-anchor="middle" transform="rotate(-90 1466 520)">MemWrite</text>
+
+    <!-- Data memory -->
+    <rect class="done" x="1410" y="690" width="130" height="160"/>
+    <text x="1475" y="782" class="tb">Data</text>
+    <text x="1475" y="800" class="tb">Memory</text>
+    <text x="1475" y="840" class="fn">Data_Memory.v</text>
+    <text x="1415" y="764" class="p">Address</text>
+    <text x="1415" y="824" class="p">Write data</text>
+    <text x="1535" y="744" class="p" text-anchor="end">Read</text>
+    <polyline class="w" points="1330,760 1410,760"/>
+    <polyline class="w" points="1330,890 1390,890 1390,820 1410,820"/>
+    <polyline class="w" points="1365,760 1365,870 1590,870"/>
+    <circle class="dot" cx="1365" cy="760" r="3.5"/>
+    <circle class="doth" cx="1365" cy="870" r="3.5"/>
+    <text x="1440" y="865" class="p">ALU result</text>
+    <polyline class="w" points="1540,740 1590,740"/>
+    <polyline class="w" points="1330,977 1590,977"/>
+    <text x="1420" y="972" class="p">Write reg</text>
+
+    <!-- ================= MEM/WB ================= -->
+    <rect class="preg" x="1590" y="240" width="30" height="780"/>
+    <rect class="seg" x="1590" y="245" width="30" height="50"/><text x="1605" y="274" class="t">WB</text>
+    <text x="1605" y="1038" class="tb">MEM/WB</text>
+
+    <!-- ================= WB stage ================= -->
+    <polyline class="c" points="1620,280 1685,280 1685,694"/>
+    <text x="1681" y="500" class="lc" text-anchor="middle" transform="rotate(-90 1681 500)">MemtoReg</text>
+    <polyline class="w" points="1620,740 1645,740 1645,715 1670,715"/>
+    <polyline class="w" points="1620,870 1655,870 1655,765 1670,765"/>
+    <polygon class="done" points="1670,690 1700,700 1700,780 1670,790"/>
+    <text x="1676" y="719" class="p">1</text><text x="1676" y="769" class="p">0</text>
+    <text x="1710" y="712" class="p">mem</text>
+    <text x="1710" y="782" class="p">alu</text>
+
+    <!-- clock notes under pipeline regs -->
+    <text x="355"  y="1052" class="fn">posedge</text>
+    <text x="785"  y="1052" class="fn">posedge</text>
+    <text x="1315" y="1052" class="fn">posedge</text>
+    <text x="1605" y="1052" class="fn">posedge</text>
+
+    <!-- ================= Legend ================= -->
+    <rect x="15" y="1235" width="1770" height="130" rx="6" fill="#ffffff" stroke="#ced4da"/>
+    <text x="30" y="1258" font-size="13" font-weight="bold" fill="#212529">Module status</text>
+    <rect class="done" x="30" y="1270" width="36" height="20"/><text x="74" y="1285" class="p">Built &amp; tested (MiniCPU_tb passes)</text>
+    <rect class="preg" x="30" y="1298" width="36" height="20"/><text x="74" y="1313" class="p">Pipeline register</text>
+    <rect class="hz"   x="30" y="1326" width="36" height="20"/><text x="74" y="1341" class="p">Phase 2: hazard handling (built &amp; tested)</text>
+
+    <text x="300" y="1258" font-size="13" font-weight="bold" fill="#212529">Wires</text>
+    <line x1="300" y1="1280" x2="350" y2="1280" class="w"/><text x="360" y="1284" class="p">Data path</text>
+    <line x1="300" y1="1308" x2="350" y2="1308" class="c"/><text x="360" y="1312" class="p">Control signal</text>
+    <line x1="300" y1="1336" x2="350" y2="1336" class="f"/><text x="360" y="1340" class="p">Feedback (branch / write-back / PC+4)</text>
+    <line x1="580" y1="1280" x2="630" y2="1280" class="hd"/><text x="640" y="1284" class="p">New data path (forwarding, Rs addr)</text>
+    <line x1="580" y1="1308" x2="630" y2="1308" class="hc"/><text x="640" y="1312" class="p">New hazard control signal</text>
+    <rect class="seg" x="580" y="1326" width="36" height="20"/><text x="626" y="1341" class="p">Control bits carried by a pipeline register</text>
+
+    <text x="880" y="1258" font-size="13" font-weight="bold" fill="#c2255c">Hazard logic (lecture 11)</text>
+    <text x="880" y="1280" class="eq">ForwardA = 10 if EX/MEM.RegWrite &amp; EX/MEM.Rd≠0 &amp; EX/MEM.Rd = ID/EX.Rs</text>
+    <text x="880" y="1296" class="eq">         = 01 if MEM/WB.RegWrite &amp; MEM/WB.Rd≠0 &amp; MEM/WB.Rd = ID/EX.Rs  (ForwardB: Rt)</text>
+    <text x="880" y="1312" class="eq">stall    = ID/EX.MemRead &amp; (ID/EX.Rt = IF/ID.Rs | (!IF/ID.MemRead &amp; ID/EX.Rt = IF/ID.Rt))</text>
+    <text x="880" y="1328" class="eq">flush    = PCSrc   →  IF.Flush, Bubble, EX.Flush</text>
+    <text x="880" y="1344" class="eq">PCWrite  = IF/IDWrite = !stall | PCSrc     Bubble = stall | flush</text>
+
+    <text x="1480" y="1258" font-size="13" font-weight="bold" fill="#212529">Clocking</text>
+    <text x="1480" y="1282" class="p">PC + all 4 pipeline registers: posedge clk.</text>
+    <text x="1480" y="1300" class="p">Register File: write on negedge (first half),</text>
+    <text x="1480" y="1318" class="p">combinational read (second half), so ID sees</text>
+    <text x="1480" y="1336" class="p">a value written back in the same cycle.</text>
+  </g>
+</svg>
