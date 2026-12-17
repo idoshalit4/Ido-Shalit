@@ -5,6 +5,7 @@ module PC #(
 (
     input clk,
     input rst,
+    input PCWrite,                 // 0 = hold the current PC (stall)
     input [WIDTH - 1:0] pc_next,
     output reg [WIDTH - 1:0] pc
 );
@@ -13,7 +14,7 @@ module PC #(
         if(rst) begin
             pc <= {WIDTH{1'b0}};
         end
-        else begin
+        else if (PCWrite) begin
             pc <= pc_next;
         end
     end

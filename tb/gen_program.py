@@ -1,4 +1,6 @@
 # Assembles the MiniCPU test program into tb/program.hex.
+# (Written before the hazard unit existed. It still runs unchanged: the delay-slot
+#  nops after a taken beq are now flushed. Hazard cases: tb/gen_hazard_program.py)
 # The program is written hazard-free for a pipeline with no forwarding,
 # no stall and no flush:
 #   * a consumer is at least 3 instructions after its producer

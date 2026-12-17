@@ -16,6 +16,7 @@ module ID_EX_Reg #(
     input [WIDTH - 1 : 0] rs_data_in,
     input [WIDTH - 1 : 0] rt_data_in,
     input [WIDTH - 1 : 0] sign_extended_in,
+    input [2:0] rs_addr_in,
     input [2:0] rt_addr_in,
     input [2:0] rd_addr_in,
 
@@ -32,6 +33,7 @@ module ID_EX_Reg #(
     output reg [WIDTH - 1 : 0] rs_data_out,
     output reg [WIDTH - 1 : 0] rt_data_out,
     output reg [WIDTH - 1 : 0] sign_extended_out,
+    output reg [2:0] rs_addr_out,
     output reg [2:0] rt_addr_out,
     output reg [2:0] rd_addr_out
 );
@@ -52,6 +54,7 @@ always @ (posedge clk) begin
         rs_data_out <= {WIDTH{1'b0}};
         rt_data_out <= {WIDTH{1'b0}};
         sign_extended_out <= {WIDTH{1'b0}};
+        rs_addr_out <= 3'b000;
         rt_addr_out <= 3'b000;
         rd_addr_out <= 3'b000;
     end else begin
@@ -68,6 +71,7 @@ always @ (posedge clk) begin
         rs_data_out <= rs_data_in;
         rt_data_out <= rt_data_in;
         sign_extended_out <= sign_extended_in;
+        rs_addr_out <= rs_addr_in;
         rt_addr_out <= rt_addr_in;
         rd_addr_out <= rd_addr_in;
     end

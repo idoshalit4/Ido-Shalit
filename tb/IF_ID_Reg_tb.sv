@@ -5,6 +5,7 @@ module IF_ID_Reg_tb_sv;
     localparam WIDTH = 32;
 
     logic             clk, rst;
+    logic             IF_IDWrite, IF_Flush;
     logic [WIDTH-1:0] pc_plus4_in, instruction_in;
     logic [WIDTH-1:0] pc_plus4_out, instruction_out;
 
@@ -15,6 +16,8 @@ module IF_ID_Reg_tb_sv;
     IF_ID_Reg #(.WIDTH(WIDTH)) dut (
         .clk            (clk),
         .rst            (rst),
+        .IF_IDWrite     (IF_IDWrite),
+        .IF_Flush       (IF_Flush),
         .pc_plus4_in    (pc_plus4_in),
         .instruction_in (instruction_in),
         .pc_plus4_out   (pc_plus4_out),
@@ -38,7 +41,8 @@ module IF_ID_Reg_tb_sv;
         $dumpvars(0, IF_ID_Reg_tb_sv);
 
         // ---------- 1. reset clears both outputs (reset wins over inputs) ----------
-        rst = 1; pc_plus4_in = 32'hFFFF_FFFF; instruction_in = 32'hFFFF_FFFF;
+        rst = 1; IF_IDWrite = 1; IF_Flush = 0;
+        pc_plus4_in = 32'hFFFF_FFFF; instruction_in = 32'hFFFF_FFFF;
         @(posedge clk); #1;
         exp_pc = '0; exp_instr = '0;
         check("reset");
@@ -64,6 +68,39 @@ module IF_ID_Reg_tb_sv;
         @(posedge clk); #1;
         exp_pc = '0; exp_instr = '0;
         check("mid-run reset");
+
+        rst = 0;
+
+        // ---------- 5. IF_IDWrite = 0 (stall): both outputs hold ----------
+        pc_plus4_in = 32'h0000_0010; instruction_in = 32'hCAFE_0001;
+        @(posedge clk); #1;
+        exp_pc = 32'h0000_0010; exp_instr = 32'hCAFE_0001;
+        check("load before stall");
+        IF_IDWrite = 0;
+        for (int k = 0; k < 5; k++) begin
+            pc_plus4_in = $urandom; instruction_in = $urandom;
+            @(posedge clk); #1;
+            check("stall hold");
+        end
+        IF_IDWrite = 1;
+
+        // ---------- 6. IF_Flush = 1: the instruction becomes a nop (all zeros) ----------
+        pc_plus4_in = 32'h0000_0020; instruction_in = 32'hDEAD_BEEF;
+        IF_Flush = 1;
+        @(posedge clk); #1;
+        exp_pc = '0; exp_instr = '0;
+        check("flush");
+
+        // ---------- 7. flush wins over IF_IDWrite = 0 (taken branch beats a stall) ----------
+        IF_Flush = 0;
+        @(posedge clk); #1;
+        exp_pc = pc_plus4_in; exp_instr = instruction_in;
+        check("after flush");
+        IF_IDWrite = 0; IF_Flush = 1;
+        @(posedge clk); #1;
+        exp_pc = '0; exp_instr = '0;
+        check("flush during stall");
+        IF_IDWrite = 1; IF_Flush = 0;
 
         if (errors == 0) $display("=== IF_ID_Reg Tests PASSED ===");
         else             $display("=== IF_ID_Reg Tests FAILED: %0d errors ===", errors);

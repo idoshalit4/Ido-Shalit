@@ -11,7 +11,7 @@
 // =============================================================================
 
 // -----------------------------------------------------------------------------
-// 1. PIPELINE STAGES (5-stage, lecture-accurate, no forwarding/hazard unit)
+// 1. PIPELINE STAGES (5-stage, lecture-accurate, with hazard handling - lecture 11)
 // -----------------------------------------------------------------------------
 //
 //   IF  : Instruction Fetch        - PC addresses Instruction_Memory
@@ -32,15 +32,28 @@
 //
 //   IF/ID  -> ID/EX  -> EX/MEM  -> MEM/WB
 //
-// KNOWN, ACCEPTED LIMITATIONS (lecture scope - do not "fix" these):
-//   - No forwarding unit: a producer's result is only visible to a consumer
-//     if the consumer's ID read happens in the SAME cycle as (or after) the
-//     producer's WB write (write-first-half/read-second-half register file).
-//     Minimum safe spacing: 2 independent instructions between producer and
-//     consumer.
-//   - No hazard-detection/stall/flush unit: when a beq is taken, the three
-//     instructions already in IF, ID and EX at that point still run to
-//     completion as if the branch had not been taken.
+// HAZARD HANDLING (phase 2, lecture 11):
+//   - Forwarding_Unit (EX): ALU operands come from EX/MEM (newest, checked
+//     first) or MEM/WB instead of the Register File when a previous
+//     instruction has not written its result yet. Writes to R0 are never
+//     forwarded. The sw store value is the forwarded Rt as well.
+//     WB -> ID needs no forwarding: the Register File writes on negedge.
+//   - Hazard_Detection_Unit (ID):
+//       stall = ID/EX.MemRead && (ID/EX.Rt == IF/ID.Rs ||
+//               (!IF/ID.MemRead && ID/EX.Rt == IF/ID.Rt))
+//       (a lw in ID writes its Rt, so its Rt is not compared;
+//        assumes lw is the only instruction with MemRead = 1)
+//     On a stall: PCWrite = 0, IF_IDWrite = 0, Bubble = 1 (control bits into
+//     ID/EX forced to 0). Cost: 1 cycle per load-use hazard.
+//   - Flush on taken branch: the branch is still decided in MEM, so 3
+//     wrong-path instructions are in IF, ID and EX. When PCSrc = 1:
+//       IF_Flush -> IF/ID instruction becomes 0 (nop)
+//       Bubble   -> control bits into ID/EX become 0
+//       EX_Flush -> control bits into EX/MEM become 0
+//     A taken branch beats a stall in the same cycle:
+//       PCWrite = IF_IDWrite = !stall || PCSrc
+//     Cost: 3 cycles per taken branch, 0 per not-taken branch.
+//     No delay-slot nops are needed any more (old programs with them still run).
 //
 // -----------------------------------------------------------------------------
 // 2. DATAPATH / MODULE MAP (mirrors the lecture's boxes-and-wires diagram)
@@ -49,13 +62,16 @@
 //   PC.v                  - clocked PC register, sync active-high reset -> 0
 //   PC_Plus4_Adder.v      - "Add" box feeding PC+4 (wraps/uses Adder.v)
 //   Instruction_Memory.v  - "Instruction memory" box, async-read, $readmemh
-//   IF_ID_Reg.v           - pipeline register after IF
+//   IF_ID_Reg.v           - pipeline register after IF (IF_IDWrite, IF_Flush)
+//   PC.v has a PCWrite enable (0 = hold during a stall)
 //
 //   Register_File.v       - "Registers" box: 8 x 32-bit, 3-bit addresses,
 //                            nonblocking write / combinational read
 //   Sign_Extend.v          - "Sign extend" box: imm16 -> imm32
 //   Control_Unit.v         - "Control" box: Opcode -> control signals
+//   Hazard_Detection_Unit.v - load-use stall + flush control (ID stage)
 //   ID_EX_Reg.v             - pipeline register after ID
+//                            (its control inputs pass through the Bubble mux)
 //
 //   ALU.v                  - "ALU" box (REUSED UNCHANGED from the combinational
 //                            ALU project); OpCode[2:0] drives it directly for
@@ -63,7 +79,10 @@
 //   Shift_Left_Unit.v       - "Shift left 2" box, applied to the sign-extended
 //                            immediate for branch-target calculation
 //   Branch_Target_Adder.v  - "Add" box: PC+4 + (imm32<<2)
+//   Forwarding_Unit.v       - ForwardA / ForwardB selects for the two
+//                            forward muxes in front of the ALU
 //   EX_MEM_Reg.v            - pipeline register after EX
+//                            (its control inputs pass through the EX_Flush mux)
 //
 //   Data_Memory.v           - "Data memory" box: sync write / async read
 //   MEM_WB_Reg.v             - pipeline register after MEM
@@ -114,12 +133,12 @@
 //            MemRead, MemWrite, Branch,                   (M-ctrl)
 //            RegWrite, MemtoReg,                           (WB-ctrl)
 //            PC_plus4[31:0], Rs_data[31:0], Rt_data[31:0],
-//            SignExtImm[31:0], Rt_addr[2:0], Rd_addr[2:0]
+//            SignExtImm[31:0], Rs_addr[2:0], Rt_addr[2:0], Rd_addr[2:0]
 //
 //   EX/MEM : MemRead, MemWrite, Branch,                   (M-ctrl)
 //            RegWrite, MemtoReg,                           (WB-ctrl)
 //            BranchTarget[31:0], Zero_Flag, ALU_Result[31:0],
-//            Rt_data[31:0] (store-data passthrough), WriteReg[2:0]
+//            forwarded Rt_data[31:0] (store data), WriteReg[2:0]
 //
 //   MEM/WB : RegWrite, MemtoReg,                           (WB-ctrl)
 //            ReadData[31:0], ALU_Result[31:0], WriteReg[2:0]
@@ -133,6 +152,7 @@
 //
 //   PCSrc = EX_MEM.Branch & EX_MEM.Zero_Flag
 //   Next PC = PCSrc ? EX_MEM.BranchTarget : PC_plus4_this_cycle
+//   (loaded only when PCWrite = 1)
 //
 // =============================================================================
 

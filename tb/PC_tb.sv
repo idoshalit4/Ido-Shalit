@@ -6,6 +6,7 @@ module PC_tb_sv;
 
     logic             clk;
     logic             rst;
+    logic             PCWrite;
     logic [WIDTH-1:0] pc_next;
     logic [WIDTH-1:0] pc;
 
@@ -16,6 +17,7 @@ module PC_tb_sv;
     PC #(.WIDTH(WIDTH)) dut (
         .clk    (clk),
         .rst    (rst),
+        .PCWrite(PCWrite),
         .pc_next(pc_next),
         .pc     (pc)
     );
@@ -36,7 +38,7 @@ module PC_tb_sv;
         $dumpvars(0, PC_tb_sv);
 
         // ---------- 1. reset -> PC = 0 ----------
-        rst = 1; pc_next = 32'hFFFF_FFFF;     // reset must win over pc_next
+        rst = 1; PCWrite = 1; pc_next = 32'hFFFF_FFFF;     // reset must win over pc_next
         @(posedge clk); #1;
         expected = '0;
         check("reset");
@@ -77,6 +79,28 @@ module PC_tb_sv;
             expected = pc_next;
             check("random");
         end
+
+        // ---------- 7. PCWrite = 0 (stall): the PC holds its value ----------
+        expected = pc;
+        PCWrite = 0;
+        for (int k = 0; k < 5; k++) begin
+            pc_next = $urandom;
+            @(posedge clk); #1;
+            check("stall hold");
+        end
+
+        // ---------- 8. PCWrite back to 1: the PC loads again ----------
+        PCWrite = 1; pc_next = 32'h0000_0040;
+        @(posedge clk); #1;
+        expected = 32'h0000_0040;
+        check("stall release");
+
+        // ---------- 9. reset wins over PCWrite = 0 ----------
+        PCWrite = 0; rst = 1;
+        @(posedge clk); #1;
+        expected = '0;
+        check("reset during stall");
+        rst = 0; PCWrite = 1;
 
         if (errors == 0) $display("=== PC Tests PASSED ===");
         else             $display("=== PC Tests FAILED: %0d errors ===", errors);

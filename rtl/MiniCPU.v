@@ -11,6 +11,8 @@
 `include "EX_MEM_Reg.v"
 `include "Data_Memory.v"
 `include "MEM_WB_Reg.v"
+`include "Forwarding_Unit.v"
+`include "Hazard_Detection_Unit.v"
 
 module MiniCPU #(
     parameter WIDTH = 32,
@@ -31,12 +33,20 @@ wire [WIDTH - 1 : 0] if_instruction;
 wire [WIDTH - 1 : 0] mem_branch_target;
 wire mem_PCSrc;
 
+//hazard control signals (from Hazard_Detection_Unit, in the ID stage):
+wire PCWrite;
+wire IF_IDWrite;
+wire IF_Flush;
+wire Bubble;
+wire EX_Flush;
+
 //PC MUX:
 assign if_pc_next = (mem_PCSrc) ? mem_branch_target : if_pc_plus4;
 
 PC #(.WIDTH(WIDTH)) pc_reg (
     .clk(clk),
     .rst(rst),
+    .PCWrite (PCWrite),
     .pc_next (if_pc_next),
     .pc (if_pc)
 );
@@ -59,6 +69,8 @@ wire [WIDTH-1:0] id_instruction;
 IF_ID_Reg #(.WIDTH(WIDTH)) if_id_reg(
     .clk(clk),
     .rst(rst),
+    .IF_IDWrite (IF_IDWrite),
+    .IF_Flush (IF_Flush),
     .pc_plus4_in (if_pc_plus4),
     .instruction_in (if_instruction),
     .pc_plus4_out (id_pc_plus4),
@@ -68,6 +80,7 @@ IF_ID_Reg #(.WIDTH(WIDTH)) if_id_reg(
 wire [WIDTH - 1 : 0] id_rs_data;
 wire [WIDTH - 1 : 0] id_rt_data;
 wire [WIDTH - 1 : 0] id_sign_extended;
+wire [REG_ADDR_WIDTH - 1 : 0] id_rs_addr;
 wire [REG_ADDR_WIDTH - 1 : 0] id_rt_addr;
 wire [REG_ADDR_WIDTH - 1 : 0] id_rd_addr;
 wire id_RegDst ;
@@ -79,6 +92,7 @@ wire id_MemWrite;
 wire id_Branch ;
 wire [2:0] id_ALUop ;
 
+assign id_rs_addr = id_instruction[29:27];
 assign id_rt_addr = id_instruction[26:24];
 assign id_rd_addr = id_instruction[23:21];
 
@@ -120,18 +134,35 @@ Sign_Extend # (.WIDTH (WIDTH)) sign_ext (
     .out (id_sign_extended)
 ) ;
 
+//HAZARD DETECTION UNIT (load-use stall + flush on a taken branch):
+wire [REG_ADDR_WIDTH - 1 : 0] ex_rt_addr;
+wire ex_MemRead ;
+
+Hazard_Detection_Unit hazard_u (
+    .id_rs_addr (id_rs_addr),
+    .id_rt_addr (id_rt_addr),
+    .id_MemRead (id_MemRead),      //raw Control_Unit output, NOT the bubble mux output
+    .ex_rt_addr (ex_rt_addr),
+    .ex_MemRead (ex_MemRead),
+    .PCSrc (mem_PCSrc),
+    .PCWrite (PCWrite),
+    .IF_IDWrite (IF_IDWrite),
+    .IF_Flush (IF_Flush),
+    .Bubble (Bubble),
+    .EX_Flush (EX_Flush)
+);
+
 //ID_EX PIPELINE REGISTER:
 wire [WIDTH - 1 : 0] ex_pc_plus4;
 wire [WIDTH - 1 : 0] ex_rs_data;
 wire [WIDTH - 1 : 0] ex_rt_data;
 wire [WIDTH - 1 : 0] ex_sign_extended;
-wire [REG_ADDR_WIDTH - 1 : 0] ex_rt_addr;
+wire [REG_ADDR_WIDTH - 1 : 0] ex_rs_addr;
 wire [REG_ADDR_WIDTH - 1 : 0] ex_rd_addr;
 wire ex_RegDst ;
 wire ex_ALUsrc ;
 wire ex_MemtoReg ;
 wire ex_RegWrite ;
-wire ex_MemRead ;
 wire ex_MemWrite;
 wire ex_Branch ;
 wire [2:0] ex_ALUop ;
@@ -142,17 +173,18 @@ ID_EX_Reg #( .WIDTH (WIDTH)) id_ex (
     .clk(clk) ,
     .rst (rst) ,
     .pc_plus4_in (id_pc_plus4) ,
-    .RegDst_in (id_RegDst) ,
-    .ALUsrc_in (id_ALUsrc) ,
-    .ALUop_in (id_ALUop) ,
-    .MemRead_in (id_MemRead) ,
-    .MemWrite_in (id_MemWrite) ,
-    .branch_in (id_Branch) ,
-    .RegWrite_in (id_RegWrite) ,
-    .MemtoReg_in (id_MemtoReg) ,
+    .RegDst_in (Bubble ? 1'b0 : id_RegDst) ,
+    .ALUsrc_in (Bubble ? 1'b0 : id_ALUsrc) ,
+    .ALUop_in (Bubble ? 3'b000 : id_ALUop) ,
+    .MemRead_in (Bubble ? 1'b0 : id_MemRead) ,
+    .MemWrite_in (Bubble ? 1'b0 : id_MemWrite) ,
+    .branch_in (Bubble ? 1'b0 : id_Branch) ,
+    .RegWrite_in (Bubble ? 1'b0 : id_RegWrite) ,
+    .MemtoReg_in (Bubble ? 1'b0 : id_MemtoReg) ,
     .rs_data_in (id_rs_data) ,  
     .rt_data_in (id_rt_data) ,
     .sign_extended_in (id_sign_extended) ,
+    .rs_addr_in (id_rs_addr) ,
     .rt_addr_in (id_rt_addr) ,
     .rd_addr_in (id_rd_addr) ,
 
@@ -169,6 +201,7 @@ ID_EX_Reg #( .WIDTH (WIDTH)) id_ex (
     .rs_data_out (ex_rs_data) ,
     .rt_data_out (ex_rt_data) ,
     .sign_extended_out (ex_sign_extended) ,
+    .rs_addr_out (ex_rs_addr) ,
     .rt_addr_out (ex_rt_addr) ,
     .rd_addr_out (ex_rd_addr)
 ) ;
@@ -179,7 +212,32 @@ wire [WIDTH - 1 : 0] ex_alu_input_b;
 wire [WIDTH - 1 : 0] ex_alu_result;
 wire ex_alu_zero_flag;
 wire [REG_ADDR_WIDTH - 1 : 0] ex_write_reg_addr_in;
-assign ex_alu_input_b = (ex_ALUsrc) ? ex_sign_extended : ex_rt_data;
+//FORWARDING UNIT + FORWARD MUXES:
+wire [WIDTH - 1 : 0] mem_alu_result;
+wire mem_RegWrite_out;
+wire [REG_ADDR_WIDTH - 1 : 0] mem_write_reg_addr_out;
+wire [1:0] ForwardA;
+wire [1:0] ForwardB;
+wire [WIDTH - 1 : 0] ex_fwd_a;
+wire [WIDTH - 1 : 0] ex_fwd_b;
+
+Forwarding_Unit forwarding_u (
+    .ex_rs_addr (ex_rs_addr),
+    .ex_rt_addr (ex_rt_addr),
+    .mem_rd_addr (mem_write_reg_addr_out),
+    .mem_RegWrite (mem_RegWrite_out),
+    .wb_rd_addr (wb_write_reg_addr_out),
+    .wb_RegWrite (wb_RegWrite_out),
+    .ForwardA (ForwardA),
+    .ForwardB (ForwardB)
+);
+
+assign ex_fwd_a = (ForwardA == 2'b10) ? mem_alu_result :
+                  (ForwardA == 2'b01) ? wb_write_data  : ex_rs_data;
+assign ex_fwd_b = (ForwardB == 2'b10) ? mem_alu_result :
+                  (ForwardB == 2'b01) ? wb_write_data  : ex_rt_data;
+
+assign ex_alu_input_b = (ex_ALUsrc) ? ex_sign_extended : ex_fwd_b;
 assign ex_write_reg_addr_in = (ex_RegDst) ? ex_rd_addr : ex_rt_addr;
 
 Shift_Left_Unit #(.WIDTH(WIDTH)) shift_left (
@@ -194,7 +252,7 @@ Adder #(.WIDTH(WIDTH)) branch_target_adder (
 ) ;
 
 ALU #(.WIDTH(WIDTH)) alu (
-    .a (ex_rs_data) ,
+    .a (ex_fwd_a) ,
     .b (ex_alu_input_b) ,
     .OpCode (ex_ALUop) ,
     .result (ex_alu_result) ,
@@ -203,29 +261,26 @@ ALU #(.WIDTH(WIDTH)) alu (
 );
 
 //EX_MEM PIPELINE REGISTER:
-wire [WIDTH - 1 : 0] mem_alu_result;
 wire [WIDTH - 1 : 0] mem_rt_data;
 wire mem_zero_flag;
-wire [REG_ADDR_WIDTH - 1 : 0] mem_write_reg_addr_out;
 wire mem_MemRead_out;
 wire mem_MemWrite_out;
 wire mem_branch_out;
-wire mem_RegWrite_out;
 wire mem_MemtoReg_out;
 
 EX_MEM_Reg #(.WIDTH(WIDTH)) ex_mem(
     //inputs:
     .clk(clk),
     .rst(rst),
-    .MemRead_in(ex_MemRead),
-    .MemWrite_in(ex_MemWrite),
-    .branch_in(ex_Branch),
-    .RegWrite_in(ex_RegWrite),
-    .MemtoReg_in(ex_MemtoReg),
+    .MemRead_in(EX_Flush ? 1'b0 : ex_MemRead),
+    .MemWrite_in(EX_Flush ? 1'b0 : ex_MemWrite),
+    .branch_in(EX_Flush ? 1'b0 : ex_Branch),
+    .RegWrite_in(EX_Flush ? 1'b0 : ex_RegWrite),
+    .MemtoReg_in(EX_Flush ? 1'b0 : ex_MemtoReg),
     .zero_in(ex_alu_zero_flag),
     .write_reg_addr_in(ex_write_reg_addr_in),
     .alu_result_in(ex_alu_result),
-    .rt_data_in(ex_rt_data),
+    .rt_data_in(ex_fwd_b),          //store value: the forwarded Rt
     .branch_target_in(ex_branch_target),
 
     //outputs:
