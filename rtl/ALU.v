@@ -26,13 +26,13 @@ Shifter_Unit  #(.WIDTH(WIDTH)) su1  ( .a(a), .direction(OpCode[0]), .cout(c[1]),
 
 always @(*) begin
     case (OpCode)
-      3'b000 : result = fa_wire;
-      3'b001 : result = fa_wire;
-      3'b010 : result = shifter_wire;
-      3'b011 : result = shifter_wire;
-      3'b100 : result = logic_wire;
-      3'b101 : result = logic_wire;
-      3'b110 : result = logic_wire;
+      3'b000 : result = fa_wire; //Add
+      3'b001 : result = fa_wire; //Subtract
+      3'b010 : result = shifter_wire; //Shift Right
+      3'b011 : result = shifter_wire; //Shift Left
+      3'b100 : result = logic_wire; //OR
+      3'b101 : result = logic_wire; //AND
+      3'b110 : result = logic_wire; //XOR
         default: result = {WIDTH{1'b0}};
     endcase 
     
