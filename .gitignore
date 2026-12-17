@@ -1,4 +1,12 @@
-# Ignore Simulation Artifacts
-sim/alu_sim
-alu_sim
+# Simulation build outputs (compiled by iverilog, regenerate with the commands in README.md)
+sim/
+*_sim
+*_check
+*.vvp
+
+# Waveform dumps (regenerate by running a testbench)
 *.vcd
+
+# OS files
+desktop.ini
+Thumbs.db
