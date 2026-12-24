@@ -5,8 +5,13 @@ This repository contains two projects. The second one is built on top of the fir
 
 1. **[32-bit ALU](#part-1-32-bit-alu)**: a hierarchical, parameterized ALU with self-checking testbenches.
    The ALU on its own, exactly as it was before the CPU work, is tagged [`alu-v1.0`](../../tree/alu-v1.0).
-2. **[MiniCPU](#part-2-minicpu-5-stage-pipelined-mips-style-cpu)**: a 5-stage pipelined MIPS-style CPU that reuses the ALU unchanged.
+2. **[MiniCPU](#part-2-minicpu-5-stage-pipelined-mips-style-cpu)**: a 5-stage pipelined MIPS-style CPU that reuses the ALU, now with a faster adder inside.
    It includes a forwarding unit, load-use stall detection and branch flushing.
+   Two versions are tagged:
+   * [`cpu-v1.0`](../../tree/cpu-v1.0): the original CPU, with ripple-carry addition in the ALU.
+   * [`cpu-v2.0`](../../tree/cpu-v2.0): sparse Kogge-Stone adders, `R0` hardwired to zero, a register-file bypass and synthesis results.
+
+**Result:** replacing the adders cut the estimated clock period from 1,925 to 894 ps in 45 nm synthesis with the structure as written (947 to 789 ps with full tool optimization). See [Timing and Adder Choice](#timing-and-adder-choice).
 
 All RTL is Verilog / SystemVerilog, simulated with **Icarus Verilog** and inspected in **GTKWave**.
 
@@ -27,7 +32,7 @@ The system was initially architected using Logisim to ensure correct data paths 
 ### 2. RTL Implementation
 The hardware was written in **SystemVerilog**, utilizing both structural and behavioral modeling.
 The modules implement the following hierarchy:
-* **Arithmetic Unit** (built with 1-bit and N-bit, default 32-bit, Full Adders — the N-bit adder chains together `WIDTH` 1-bit Full Adders using a `generate` loop)
+* **Arithmetic Unit** (originally an N-bit ripple adder that chains `WIDTH` 1-bit Full Adders using a `generate` loop; now the grouped prefix adder in `Grouped_Adder_Nbit.v`, with the same ports)
 * **Logic Unit** (bitwise AND, OR, XOR)
 * **Shifter Unit** (Left and Right shifting)
 * **Top-Level ALU** (Integrating all units with an OpCode selector)
@@ -65,7 +70,7 @@ Extensive unit testing was performed using **Icarus Verilog** and **GTKWave**. E
 ## Part 2: MiniCPU, 5-Stage Pipelined MIPS-Style CPU
 
 ### Overview
-MiniCPU is a 5-stage pipelined processor (IF → ID → EX → MEM → WB) modelled on the classic pipelined MIPS datapath. The ALU from Part 1 is reused **unchanged** as the EX-stage ALU.
+MiniCPU is a 5-stage pipelined processor (IF → ID → EX → MEM → WB) modelled on the classic pipelined MIPS datapath. The ALU from Part 1 is reused as the EX-stage ALU, with the same ports and behavior; only its internal adder was replaced (see [Timing and Adder Choice](#timing-and-adder-choice)).
 
 The CPU was built in two verified phases:
 1. **Basic pipeline**: datapath, control and four pipeline registers. Programs had to avoid hazards by spacing instructions and adding delay-slot nops.
@@ -76,7 +81,7 @@ The CPU was built in two verified phases:
 *Magenta blocks and wires are the phase-2 hazard-handling hardware.*
 
 ### Instruction Set
-A small custom 32-bit encoding, MIPS-inspired, with **8 registers** (`R0`–`R7`, 3-bit fields).
+A small custom 32-bit encoding, MIPS-inspired, with **8 registers** (`R0`–`R7`, 3-bit fields). `R0` is hardwired to zero, so writes to it are ignored.
 The full reference is in [`rtl/MiniCPU_Defines.vh`](rtl/MiniCPU_Defines.vh).
 
 | Bits      | R-type            | lw / sw / beq             |
@@ -98,7 +103,7 @@ The full reference is in [`rtl/MiniCPU_Defines.vh`](rtl/MiniCPU_Defines.vh).
 | Stage | Hardware |
 |-------|----------|
 | IF  | `PC`, PC+4 adder, `Instructions_Memory` |
-| ID  | `Control_Unit`, `Register_File` (write on negedge, so ID reads a value written back in the same cycle), `Sign_Extend`, `Hazard_Detection_Unit` |
+| ID  | `Control_Unit`, `Register_File` (write on posedge, with an internal bypass so ID reads a value written back in the same cycle), `Sign_Extend`, `Hazard_Detection_Unit` |
 | EX  | `ALU`, forward muxes + `Forwarding_Unit`, ALUSrc / RegDst muxes, branch-target adder |
 | MEM | `Data_Memory`, `PCSrc = Branch AND Zero` |
 | WB  | MemtoReg mux back to the register file |
@@ -128,6 +133,27 @@ Every module has its own self-checking testbench in [`tb/`](tb). On top of those
 | `PC_tb`, `IF_ID_Reg_tb` | Normal operation plus stall (hold), flush, flush during a stall, and reset during a stall |
 | `MiniCPU_tb` | The phase-1 program ([`gen_program.py`](tb/gen_program.py)): all 7 ALU operations, lw/sw, taken / not-taken / backward branches, a loop and a HALT loop. It also checks the final registers and memory, a reset in mid-program, and that `R0` is never written. |
 | `MiniCPU_Hazard_tb` | A program with **no spacing and no nops** ([`gen_hazard_program.py`](tb/gen_hazard_program.py)). It covers back-to-back dependencies, a register written twice in a row (newest wins), load-use, lw → sw, branches with no delay slots, and a stall in the same cycle as a flush. It also checks for **exactly 3** stall cycles. |
+| `MiniCPU_R0_tb` | `R0` always reads zero: writes from an ALU operation and from `lw` are ignored at every forwarding distance, and a nop does not change it. |
+
+### Timing and Adder Choice
+The ripple-carry adder was the critical path (about 72% of the estimated cycle). All three CPU adders (ALU, PC+4, branch target) now use a **sparse Kogge-Stone adder** with groups of 4 bits.
+
+| | Ripple carry | Full Kogge-Stone | **Sparse, groups of 4** |
+|---|---|---|---|
+| Adder delay (gate delays) | 63 | 12 | **14** |
+| Gates (addition only) | 160 | 451 | **274** |
+| Estimated CPU cycle | 87 | 36 | **38** |
+
+These are hand estimates in unit gate delays, without wire delay. Synthesis (Yosys + ABC, Nangate 45 nm, memories excluded, no place and route) gives:
+
+| CPU | Original adders | New adders | Speedup | Area |
+|---|---|---|---|---|
+| Structure as written | 1,925 ps | **894 ps** | 2.15x | +8% |
+| Fully optimized by the tool | 947 ps | **789 ps** | 1.20x | +9% |
+
+The register file writes on the rising edge and forwards the new value internally (WB → ID). An earlier falling-edge write had only half a cycle and limited the optimized clock to 983 ps.
+
+Details: [Adder design decisions](docs/Adder_Design_Decisions_EN.md), [Synthesis results](docs/Synthesis_Results_EN.md).
 
 ### Design Notes
 * **8 registers instead of MIPS's 32**: a deliberate "mini" choice; the encoding uses 3-bit register fields.
@@ -139,7 +165,8 @@ Every module has its own self-checking testbench in [`tb/`](tb). On top of those
 ```
 rtl/        Verilog sources (ALU + MiniCPU)
 tb/         SystemVerilog testbenches + program generators (.py) and programs (.hex)
-docs/       MiniCPU architecture diagram
+docs/       MiniCPU architecture diagram, adder design decisions, synthesis results
+syn/        Synthesis and timing scripts + gate-level netlists
 schematics/ Logisim diagrams of the ALU
 waveforms/  GTKWave captures of the ALU tests
 ```

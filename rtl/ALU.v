@@ -1,6 +1,6 @@
 `include "Logic_Unit.v"
 `include "Shifter_Unit.v"
-`include "Full_Adder_Nbit.v"
+`include "Grouped_Adder_Nbit.v"
 
 module ALU #(
     parameter WIDTH =32
@@ -20,7 +20,7 @@ wire [2:0] c; // carry wires
 // OpCode[0] is reused as both the adder's sub select (000=add, 001=sub)
 // and the shifter's direction (010=right, 011=left); the result mux below
 // picks whichever unit's output is actually relevant for a given OpCode.
-Full_Adder_Nbit #(.WIDTH(WIDTH)) fa1 (.a(a), .b(b), .sub(OpCode[0]), .cout(c[0]), .sum(fa_wire) );
+Grouped_Adder_Nbit #(.WIDTH(WIDTH)) fa1 (.a(a), .b(b), .sub(OpCode[0]), .cout(c[0]), .sum(fa_wire) );
 Logic_Unit  #(.WIDTH(WIDTH)) lu1  ( .a(a), .b(b), .opcode(OpCode[1:0]), .result(logic_wire) );
 Shifter_Unit  #(.WIDTH(WIDTH)) su1  ( .a(a), .direction(OpCode[0]), .cout(c[1]), .result(shifter_wire));
 

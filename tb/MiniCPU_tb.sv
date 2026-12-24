@@ -90,7 +90,7 @@ module MiniCPU_tb_sv;
         //Test 1: Reset
         $display("Test 1: Reset");
         repeat (2) @(posedge clk);
-        @(negedge clk); #1;            // the register file resets on negedge
+        @(negedge clk); #1;            // the reset edges have passed
         //Expected Result: PC = 0, every register = 0000_0000
         if (cpu.if_pc !== 0) begin
             $display("ERROR In Test 1: Expected: PC = 0 | Got: PC = %0d", cpu.if_pc);

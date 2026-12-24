@@ -3,7 +3,7 @@
 //
 // Architecture reference for the Mini Pipelined MIPS-Style CPU.
 // Mirrors the 5-stage pipelined datapath from the course lecture slides
-// (Bar-Ilan "תכן לוגי" - pipelining), adapted to this project's existing
+// (Bar-Ilan Digital Logic Design - pipelining), adapted to this project's existing
 // 32-bit ALU and a smaller, custom 8-register ("mini") instruction set.
 //
 // This file is both documentation and the actual opcode/ALUOp constants
@@ -36,8 +36,8 @@
 //   - Forwarding_Unit (EX): ALU operands come from EX/MEM (newest, checked
 //     first) or MEM/WB instead of the Register File when a previous
 //     instruction has not written its result yet. Writes to R0 are never
-//     forwarded. The sw store value is the forwarded Rt as well.
-//     WB -> ID needs no forwarding: the Register File writes on negedge.
+//     forwarded: R0 is hardwired to zero in the Register File. The sw store value is the forwarded Rt as well.
+//     WB -> ID is forwarded inside the Register File, which writes on posedge.
 //   - Hazard_Detection_Unit (ID):
 //       stall = ID/EX.MemRead && (ID/EX.Rt == IF/ID.Rs ||
 //               (!IF/ID.MemRead && ID/EX.Rt == IF/ID.Rt))

@@ -4,7 +4,7 @@
 # The program is written hazard-free for a pipeline with no forwarding,
 # no stall and no flush:
 #   * a consumer is at least 3 instructions after its producer
-#     (2 instructions in between: WB writes on negedge, ID reads in the same cycle)
+#     (2 instructions in between: the Register File bypass lets ID read the value WB writes in the same cycle)
 #   * the 3 instructions after every beq always execute (branch resolves in MEM),
 #     so they are NOPs (delay slots)
 #   * the program never writes R0, so the all-zero NOP (add R0,R0,R0) is harmless

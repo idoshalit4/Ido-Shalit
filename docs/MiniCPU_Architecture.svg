@@ -175,7 +175,7 @@
     <rect class="done" x="470" y="560" width="180" height="200"/>
     <text x="560" y="665" class="tb">Registers</text>
     <text x="560" y="682" class="fn">Register_File.v</text>
-    <text x="560" y="750" class="fn">write @ negedge clk</text>
+    <text x="560" y="750" class="fn">write @ posedge clk</text>
     <text x="476" y="594" class="p">Read reg 1</text>
     <text x="476" y="644" class="p">Read reg 2</text>
     <text x="476" y="699" class="p">Write reg</text>
@@ -392,8 +392,8 @@
 
     <text x="1480" y="1258" font-size="13" font-weight="bold" fill="#212529">Clocking</text>
     <text x="1480" y="1282" class="p">PC + all 4 pipeline registers: posedge clk.</text>
-    <text x="1480" y="1300" class="p">Register File: write on negedge (first half),</text>
-    <text x="1480" y="1318" class="p">combinational read (second half), so ID sees</text>
+    <text x="1480" y="1300" class="p">Register File: write on posedge, with a</text>
+    <text x="1480" y="1318" class="p">WB to ID bypass inside, so ID sees</text>
     <text x="1480" y="1336" class="p">a value written back in the same cycle.</text>
   </g>
 </svg>
